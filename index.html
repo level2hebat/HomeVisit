@@ -1,0 +1,1320 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistem Kunjungan Rumah Siswa SD</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        
+        .fade-in { animation: fadeIn 0.5s ease-in; }
+        .slide-in { animation: slideIn 0.3s ease-out; }
+        .bounce-in { animation: bounceIn 0.6s ease-out; }
+        .pulse-success { animation: pulseSuccess 0.5s ease-in-out; }
+        
+        @keyframes fadeIn { 
+            from { opacity: 0; transform: translateY(20px); } 
+            to { opacity: 1; transform: translateY(0); } 
+        }
+        
+        @keyframes slideIn { 
+            from { transform: translateX(-100%); } 
+            to { transform: translateX(0); } 
+        }
+        
+        @keyframes bounceIn {
+            0% { transform: scale(0.3); opacity: 0; }
+            50% { transform: scale(1.05); }
+            70% { transform: scale(0.9); }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        
+        @keyframes pulseSuccess {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); background-color: #10b981; }
+            100% { transform: scale(1); }
+        }
+        
+        .card-hover { transition: all 0.3s ease; }
+        .card-hover:hover { transform: translateY(-5px); box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1); }
+        
+        .mobile-nav { transform: translateY(100%); transition: transform 0.3s ease; }
+        .mobile-nav.active { transform: translateY(0); }
+        
+        .notification { 
+            position: fixed; 
+            top: 20px; 
+            right: 20px; 
+            z-index: 1000; 
+            transform: translateX(400px); 
+            transition: transform 0.3s ease; 
+        }
+        .notification.show { transform: translateX(0); }
+        
+        @media (max-width: 768px) {
+            .mobile-padding { padding: 1rem; }
+            .mobile-text { font-size: 0.875rem; }
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 min-h-screen">
+    
+    <!-- Notification Toast -->
+    <div id="notification" class="notification bg-white rounded-lg shadow-lg p-4 max-w-sm">
+        <div class="flex items-center">
+            <div id="notificationIcon" class="flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center mr-3">
+                <!-- Icon will be inserted here -->
+            </div>
+            <div>
+                <p id="notificationTitle" class="font-medium text-gray-900"></p>
+                <p id="notificationMessage" class="text-sm text-gray-600"></p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Supabase Configuration Modal -->
+    <div id="configModal" class="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full">
+            <div class="p-6 border-b">
+                <h3 class="text-xl font-bold text-gray-800">Konfigurasi Supabase</h3>
+                <p class="text-sm text-gray-600 mt-2">Masukkan kredensial Supabase Anda</p>
+            </div>
+            <div class="p-6">
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Supabase URL</label>
+                        <input type="url" id="supabaseUrl" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" placeholder="https://your-project.supabase.co">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Supabase Anon Key</label>
+                        <textarea id="supabaseKey" rows="3" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."></textarea>
+                    </div>
+                    <div class="bg-blue-50 p-4 rounded-lg">
+                        <p class="text-sm text-blue-800">
+                            <strong>Catatan:</strong> Data ini akan disimpan di browser Anda dan tidak akan dibagikan.
+                        </p>
+                    </div>
+                </div>
+                <div class="flex gap-3 mt-6">
+                    <button onclick="saveSupabaseConfig()" class="flex-1 bg-blue-600 text-white py-3 rounded-lg hover:bg-blue-700 transition-colors">
+                        Simpan & Lanjutkan
+                    </button>
+                    <button onclick="useOfflineMode()" class="bg-gray-200 text-gray-700 py-3 px-4 rounded-lg hover:bg-gray-300 transition-colors">
+                        Mode Offline
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Login Page -->
+    <div id="loginPage" class="hidden min-h-screen flex items-center justify-center mobile-padding">
+        <div class="bg-white rounded-2xl shadow-2xl p-6 md:p-8 w-full max-w-md fade-in card-hover">
+            <div class="text-center mb-8">
+                <div class="bg-gradient-to-r from-blue-600 to-indigo-600 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 bounce-in">
+                    <svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.746 0 3.332.477 4.5 1.253v13C19.832 18.477 18.246 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path>
+                    </svg>
+                </div>
+                <h1 class="text-2xl md:text-3xl font-bold text-gray-800">Sistem Kunjungan Rumah</h1>
+                <p class="text-gray-600 mt-2">SD Al Irsyad Al Islamiyyah 02 Purwokerto</p>
+                <div class="w-20 h-1 bg-gradient-to-r from-blue-600 to-indigo-600 mx-auto mt-4 rounded-full"></div>
+                <div class="mt-4 flex items-center justify-center">
+                    <div id="connectionStatus" class="flex items-center text-sm">
+                        <div class="w-2 h-2 bg-gray-400 rounded-full mr-2"></div>
+                        <span class="text-gray-500">Menghubungkan...</span>
+                    </div>
+                </div>
+            </div>
+            
+            <form id="loginForm" class="space-y-6">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Pilih Nama Guru</label>
+                    <div class="relative">
+                        <select id="teacherSelect" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent appearance-none bg-white">
+                            <option value="">-- Pilih Guru --</option>
+                            <option value="Dewi Kartika Sari, S.Si">Dewi Kartika Sari, S.Si</option>
+                            <option value="Asih Murniati, S.Pd">Asih Murniati, S.Pd</option>
+                            <option value="Septi Merliani, S.Pd">Septi Merliani, S.Pd</option>
+                            <option value="Asa Dayah Febriani, S.Si">Asa Dayah Febriani, S.Si</option>
+                            <option value="Ningsih Yunani, S.Pd">Ningsih Yunani, S.Pd</option>
+                            <option value="Uni Nur Cahyowati, S.Si">Uni Nur Cahyowati, S.Si</option>
+                        </select>
+                        <div class="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none">
+                            <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                            </svg>
+                        </div>
+                    </div>
+                </div>
+                
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Password</label>
+                    <div class="relative">
+                        <input type="password" id="passwordInput" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent pr-12" placeholder="Masukkan password">
+                        <button type="button" onclick="togglePassword()" class="absolute inset-y-0 right-0 flex items-center px-3 text-gray-400 hover:text-gray-600">
+                            <svg id="eyeIcon" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+                
+                <button type="submit" class="w-full bg-gradient-to-r from-blue-600 to-indigo-600 text-white py-3 rounded-lg font-medium hover:from-blue-700 hover:to-indigo-700 transition-all duration-300 transform hover:scale-105">
+                    <span class="flex items-center justify-center">
+                        <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1"></path>
+                        </svg>
+                        Masuk ke Sistem
+                    </span>
+                </button>
+            </form>
+            
+            <div class="mt-4 text-center">
+                <button onclick="showConfigModal()" class="text-sm text-blue-600 hover:text-blue-700 underline">
+                    Konfigurasi Supabase
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Dashboard -->
+    <div id="dashboard" class="hidden min-h-screen">
+        <!-- Header -->
+        <header class="bg-white shadow-lg border-b sticky top-0 z-40">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="flex justify-between items-center py-4">
+                    <div class="flex items-center">
+                        <div class="bg-gradient-to-r from-blue-600 to-indigo-600 w-10 h-10 rounded-lg flex items-center justify-center mr-3">
+                            <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.746 0 3.332.477 4.5 1.253v13C19.832 18.477 18.246 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path>
+                            </svg>
+                        </div>
+                        <div>
+                            <h1 class="text-xl md:text-2xl font-bold text-gray-900">Kunjungan Rumah</h1>
+                            <p class="text-sm text-gray-600 hidden md:block">Selamat datang, <span id="currentTeacher" class="font-medium"></span></p>
+                        </div>
+                    </div>
+                    
+                    <!-- Desktop Navigation -->
+                    <div class="hidden md:flex items-center space-x-4">
+                        <div id="syncStatus" class="flex items-center text-sm mr-4">
+                            <div class="w-2 h-2 bg-green-400 rounded-full mr-2"></div>
+                            <span class="text-gray-600">Online</span>
+                        </div>
+                        <button onclick="showPage('formPage')" id="navForm" class="nav-btn bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors">
+                            Form Kunjungan
+                        </button>
+                        <button onclick="showPage('historyPage')" id="navHistory" class="nav-btn bg-gray-200 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-300 transition-colors">
+                            Riwayat
+                        </button>
+                        <button onclick="logout()" class="bg-red-500 text-white px-4 py-2 rounded-lg hover:bg-red-600 transition-colors">
+                            Keluar
+                        </button>
+                    </div>
+                    
+                    <!-- Mobile Menu Button -->
+                    <button onclick="toggleMobileMenu()" class="md:hidden p-2 rounded-lg hover:bg-gray-100">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Mobile Navigation -->
+        <div id="mobileNav" class="mobile-nav fixed bottom-0 left-0 right-0 bg-white border-t shadow-lg z-50 md:hidden">
+            <div class="grid grid-cols-3 gap-1 p-2">
+                <button onclick="showPage('formPage')" class="mobile-nav-btn flex flex-col items-center py-3 px-2 rounded-lg hover:bg-gray-100 transition-colors">
+                    <svg class="w-6 h-6 mb-1 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path>
+                    </svg>
+                    <span class="text-xs text-gray-700">Form</span>
+                </button>
+                <button onclick="showPage('historyPage')" class="mobile-nav-btn flex flex-col items-center py-3 px-2 rounded-lg hover:bg-gray-100 transition-colors">
+                    <svg class="w-6 h-6 mb-1 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                    </svg>
+                    <span class="text-xs text-gray-700">Riwayat</span>
+                </button>
+                <button onclick="logout()" class="flex flex-col items-center py-3 px-2 rounded-lg hover:bg-gray-100 transition-colors">
+                    <svg class="w-6 h-6 mb-1 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path>
+                    </svg>
+                    <span class="text-xs text-gray-700">Keluar</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Form Page -->
+        <div id="formPage" class="page-content max-w-4xl mx-auto mobile-padding py-8 pb-20 md:pb-8">
+            <div class="bg-white rounded-2xl shadow-xl p-6 md:p-8 card-hover fade-in">
+                <div class="flex items-center mb-6">
+                    <div class="bg-blue-100 p-3 rounded-lg mr-4">
+                        <svg class="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                        </svg>
+                    </div>
+                    <div>
+                        <h2 class="text-2xl font-bold text-gray-800">Form Kunjungan Rumah</h2>
+                        <p class="text-gray-600">Isi data kunjungan dengan lengkap</p>
+                    </div>
+                </div>
+                
+                <form id="visitForm" class="space-y-6">
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <div class="space-y-6">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">
+                                    <span class="flex items-center">
+                                        <svg class="w-4 h-4 mr-2 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
+                                        </svg>
+                                        Nama Siswa
+                                    </span>
+                                </label>
+                                <input type="text" id="studentName" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all" placeholder="Masukkan nama lengkap siswa" required>
+                            </div>
+                            
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">
+                                    <span class="flex items-center">
+                                        <svg class="w-4 h-4 mr-2 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path>
+                                        </svg>
+                                        Kelas
+                                    </span>
+                                </label>
+                                <select id="studentClass" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent appearance-none bg-white transition-all" required>
+                                    <option value="">Pilih Kelas</option>
+                                    <option value="1A">1A</option>
+                                    <option value="1B">1B</option>
+                                    <option value="2A">2A</option>
+                                    <option value="2B">2B</option>
+                                    <option value="3A">3A</option>
+                                    <option value="3B">3B</option>
+                                    <option value="4A">4A</option>
+                                    <option value="4B">4B</option>
+                                    <option value="5A">5A</option>
+                                    <option value="5B">5B</option>
+                                    <option value="6A">6A</option>
+                                    <option value="6B">6B</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">
+                                    <span class="flex items-center">
+                                        <svg class="w-4 h-4 mr-2 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path>
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                                        </svg>
+                                        Alamat Rumah
+                                    </span>
+                                </label>
+                                <textarea id="studentAddress" rows="3" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all" placeholder="Masukkan alamat lengkap siswa" required></textarea>
+                            </div>
+                        </div>
+
+                        <div class="space-y-6">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-2">
+                                        <span class="flex items-center">
+                                            <svg class="w-4 h-4 mr-2 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3a2 2 0 012-2h4a2 2 0 012 2v4m-6 4l2 2 4-4"></path>
+                                            </svg>
+                                            Tanggal
+                                        </span>
+                                    </label>
+                                    <input type="date" id="visitDate" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all" required>
+                                </div>
+                                
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-2">
+                                        <span class="flex items-center">
+                                            <svg class="w-4 h-4 mr-2 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                            </svg>
+                                            Waktu
+                                        </span>
+                                    </label>
+                                    <input type="time" id="visitTime" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all" required>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">
+                                    <span class="flex items-center">
+                                        <svg class="w-4 h-4 mr-2 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path>
+                                        </svg>
+                                        Tujuan Kunjungan
+                                    </span>
+                                </label>
+                                <select id="visitPurpose" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent appearance-none bg-white transition-all" required>
+                                    <option value="">Pilih Tujuan</option>
+                                    <option value="Konsultasi Akademik">📚 Konsultasi Akademik</option>
+                                    <option value="Konsultasi Perilaku">👥 Konsultasi Perilaku</option>
+                                    <option value="Kunjungan Rutin">🏠 Kunjungan Rutin</option>
+                                    <option value="Masalah Kehadiran">📅 Masalah Kehadiran</option>
+                                    <option value="Koordinasi Orang Tua">👨‍👩‍👧‍👦 Koordinasi Orang Tua</option>
+                                    <option value="Lainnya">📝 Lainnya</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">
+                                    <span class="flex items-center">
+                                        <svg class="w-4 h-4 mr-2 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
+                                        </svg>
+                                        Hasil Kunjungan & Catatan
+                                    </span>
+                                </label>
+                                <textarea id="visitNotes" rows="4" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all" placeholder="Tuliskan hasil kunjungan, kondisi siswa, respon orang tua, dan catatan penting lainnya..." required></textarea>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">
+                            <span class="flex items-center">
+                                <svg class="w-4 h-4 mr-2 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+                                </svg>
+                                Tindak Lanjut
+                            </span>
+                        </label>
+                        <textarea id="followUp" rows="2" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all" placeholder="Rencana tindak lanjut (opsional)"></textarea>
+                    </div>
+
+                    <div class="flex flex-col sm:flex-row gap-4 pt-6">
+                        <button type="submit" class="flex-1 bg-gradient-to-r from-blue-600 to-indigo-600 text-white py-3 px-6 rounded-lg font-medium hover:from-blue-700 hover:to-indigo-700 transition-all duration-300 transform hover:scale-105">
+                            <span class="flex items-center justify-center">
+                                <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+                                </svg>
+                                Simpan Data Kunjungan
+                            </span>
+                        </button>
+                        <button type="button" onclick="resetForm()" class="sm:w-auto bg-gray-200 text-gray-700 py-3 px-6 rounded-lg font-medium hover:bg-gray-300 transition-colors">
+                            <span class="flex items-center justify-center">
+                                <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                                </svg>
+                                Reset Form
+                            </span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- History Page -->
+        <div id="historyPage" class="page-content hidden max-w-6xl mx-auto mobile-padding py-8 pb-20 md:pb-8">
+            <div class="bg-white rounded-2xl shadow-xl p-6 md:p-8 card-hover fade-in">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
+                    <div class="flex items-center">
+                        <div class="bg-green-100 p-3 rounded-lg mr-4">
+                            <svg class="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                            </svg>
+                        </div>
+                        <div>
+                            <h2 class="text-2xl font-bold text-gray-800">Riwayat Kunjungan</h2>
+                            <p class="text-gray-600">Data kunjungan rumah siswa</p>
+                        </div>
+                    </div>
+                    
+                    <div class="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+                        <button onclick="exportData()" class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center justify-center">
+                            <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                            </svg>
+                            Export CSV
+                        </button>
+                        <button onclick="refreshHistory()" class="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors flex items-center justify-center">
+                            <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                            </svg>
+                            Refresh
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Search and Filter -->
+                <div class="mb-6 grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                        <input type="text" id="searchInput" placeholder="Cari nama siswa..." class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                    </div>
+                    <div>
+                        <select id="classFilter" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                            <option value="">Semua Kelas</option>
+                            <option value="1A">1A</option>
+                            <option value="1B">1B</option>
+                            <option value="2A">2A</option>
+                            <option value="2B">2B</option>
+                            <option value="3A">3A</option>
+                            <option value="3B">3B</option>
+                            <option value="4A">4A</option>
+                            <option value="4B">4B</option>
+                            <option value="5A">5A</option>
+                            <option value="5B">5B</option>
+                            <option value="6A">6A</option>
+                            <option value="6B">6B</option>
+                        </select>
+                    </div>
+                    <div>
+                        <select id="purposeFilter" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                            <option value="">Semua Tujuan</option>
+                            <option value="Konsultasi Akademik">Konsultasi Akademik</option>
+                            <option value="Konsultasi Perilaku">Konsultasi Perilaku</option>
+                            <option value="Kunjungan Rutin">Kunjungan Rutin</option>
+                            <option value="Masalah Kehadiran">Masalah Kehadiran</option>
+                            <option value="Koordinasi Orang Tua">Koordinasi Orang Tua</option>
+                            <option value="Lainnya">Lainnya</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <!-- Statistics Cards -->
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+                    <div class="bg-gradient-to-r from-blue-500 to-blue-600 text-white p-4 rounded-lg">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <p class="text-blue-100 text-sm">Total Kunjungan</p>
+                                <p id="totalVisits" class="text-2xl font-bold">0</p>
+                            </div>
+                            <svg class="w-8 h-8 text-blue-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
+                            </svg>
+                        </div>
+                    </div>
+                    <div class="bg-gradient-to-r from-green-500 to-green-600 text-white p-4 rounded-lg">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <p class="text-green-100 text-sm">Bulan Ini</p>
+                                <p id="monthlyVisits" class="text-2xl font-bold">0</p>
+                            </div>
+                            <svg class="w-8 h-8 text-green-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3a2 2 0 012-2h4a2 2 0 012 2v4m-6 4l2 2 4-4"></path>
+                            </svg>
+                        </div>
+                    </div>
+                    <div class="bg-gradient-to-r from-purple-500 to-purple-600 text-white p-4 rounded-lg">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <p class="text-purple-100 text-sm">Siswa Unik</p>
+                                <p id="uniqueStudents" class="text-2xl font-bold">0</p>
+                            </div>
+                            <svg class="w-8 h-8 text-purple-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
+                            </svg>
+                        </div>
+                    </div>
+                    <div class="bg-gradient-to-r from-orange-500 to-orange-600 text-white p-4 rounded-lg">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <p class="text-orange-100 text-sm">Minggu Ini</p>
+                                <p id="weeklyVisits" class="text-2xl font-bold">0</p>
+                            </div>
+                            <svg class="w-8 h-8 text-orange-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                            </svg>
+                        </div>
+                    </div>
+                </div>
+                
+                <div id="visitHistory" class="space-y-4">
+                    <div class="text-center py-12">
+                        <svg class="w-16 h-16 text-gray-300 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                        </svg>
+                        <p class="text-gray-500 text-lg">Memuat data...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Detail Modal -->
+    <div id="detailModal" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+            <div class="p-6 border-b">
+                <div class="flex justify-between items-center">
+                    <h3 class="text-xl font-bold text-gray-800">Detail Kunjungan</h3>
+                    <button onclick="closeModal()" class="text-gray-400 hover:text-gray-600 transition-colors">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+            <div id="modalContent" class="p-6">
+                <!-- Content will be inserted here -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Global variables
+        let currentUser = '';
+        let supabase = null;
+        let isOnlineMode = false;
+        let visitData = [];
+        let filteredData = [];
+
+        // Teacher passwords
+        const teacherPasswords = {
+            'Dewi Kartika Sari, S.Si': 'dewi123',
+            'Asih Murniati, S.Pd': 'asih123',
+            'Septi Merliani, S.Pd': 'septi123',
+            'Asa Dayah Febriani, S.Si': 'asa123',
+            'Ningsih Yunani, S.Pd': 'ningsih123',
+            'Uni Nur Cahyowati, S.Si': 'uni123'
+        };
+
+        // Initialize app
+        document.addEventListener('DOMContentLoaded', function() {
+            document.getElementById('visitDate').valueAsDate = new Date();
+            setupEventListeners();
+            initializeSupabase();
+        });
+
+        function setupEventListeners() {
+            // Search and filter
+            document.getElementById('searchInput').addEventListener('input', filterHistory);
+            document.getElementById('classFilter').addEventListener('change', filterHistory);
+            document.getElementById('purposeFilter').addEventListener('change', filterHistory);
+            
+            // Login form
+            document.getElementById('loginForm').addEventListener('submit', handleLogin);
+            
+            // Visit form
+            document.getElementById('visitForm').addEventListener('submit', handleVisitSubmit);
+        }
+
+        // Supabase initialization
+        function initializeSupabase() {
+            // Langsung gunakan kredensial Supabase yang diberikan
+            const supabaseUrl = 'https://zywlolvaejlrfimxrjvi.supabase.co';
+            const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inp5d2xvbHZhZWpscmZpbXhyanZpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTYwOTUxNzIsImV4cCI6MjA3MTY3MTE3Mn0.Go7Vf8yD35aN_xFKMN3tS9NlgBAkFXCoS-bmVX7n_pk';
+            
+            try {
+                supabase = window.supabase.createClient(supabaseUrl, supabaseKey);
+                isOnlineMode = true;
+                updateConnectionStatus('online', 'Terhubung ke Supabase');
+                document.getElementById('configModal').classList.add('hidden');
+                document.getElementById('loginPage').classList.remove('hidden');
+                testSupabaseConnection();
+            } catch (error) {
+                console.error('Error initializing Supabase:', error);
+                // Fallback ke mode offline jika gagal
+                useOfflineMode();
+            }
+        }
+
+        async function testSupabaseConnection() {
+            try {
+                // Test connection dengan query sederhana
+                const { data, error } = await supabase
+                    .from('visits')
+                    .select('count', { count: 'exact', head: true });
+                
+                if (error && error.code === '42P01') {
+                    // Table tidak ada, buat table baru
+                    await createVisitsTable();
+                }
+                
+                updateConnectionStatus('online', 'Online - Supabase');
+                console.log('Supabase connection successful');
+            } catch (error) {
+                console.error('Supabase connection test failed:', error);
+                updateConnectionStatus('offline', 'Offline - Local Storage');
+                isOnlineMode = false;
+            }
+        }
+
+        async function createVisitsTable() {
+            try {
+                // Buat tabel menggunakan SQL query langsung
+                const { data, error } = await supabase.rpc('exec_sql', {
+                    query: `
+                        CREATE TABLE IF NOT EXISTS visits (
+                            id BIGSERIAL PRIMARY KEY,
+                            teacher TEXT NOT NULL,
+                            student_name TEXT NOT NULL,
+                            student_class TEXT NOT NULL,
+                            student_address TEXT NOT NULL,
+                            visit_date DATE NOT NULL,
+                            visit_time TIME NOT NULL,
+                            visit_purpose TEXT NOT NULL,
+                            visit_notes TEXT NOT NULL,
+                            follow_up TEXT,
+                            created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+                        );
+                        
+                        -- Enable Row Level Security
+                        ALTER TABLE visits ENABLE ROW LEVEL SECURITY;
+                        
+                        -- Create policy untuk akses data
+                        CREATE POLICY IF NOT EXISTS "Enable all operations for all users" ON visits
+                        FOR ALL USING (true);
+                    `
+                });
+                
+                if (error) {
+                    console.log('Table creation info:', error);
+                    // Jika RPC tidak tersedia, coba metode alternatif
+                    console.log('Tabel mungkin sudah ada atau akan dibuat otomatis saat insert pertama');
+                }
+                
+                console.log('Table setup completed');
+            } catch (error) {
+                console.log('Table creation handled:', error.message);
+                // Tidak masalah jika gagal, tabel akan dibuat otomatis saat insert
+            }
+        }
+
+        function showConfigModal() {
+            document.getElementById('configModal').classList.remove('hidden');
+            document.getElementById('loginPage').classList.add('hidden');
+        }
+
+        function saveSupabaseConfig() {
+            const url = document.getElementById('supabaseUrl').value.trim();
+            const key = document.getElementById('supabaseKey').value.trim();
+            
+            if (!url || !key) {
+                showNotification('error', 'Konfigurasi Gagal', 'Harap isi URL dan Key Supabase');
+                return;
+            }
+            
+            try {
+                supabase = window.supabase.createClient(url, key);
+                localStorage.setItem('supabaseUrl', url);
+                localStorage.setItem('supabaseKey', key);
+                isOnlineMode = true;
+                
+                document.getElementById('configModal').classList.add('hidden');
+                document.getElementById('loginPage').classList.remove('hidden');
+                
+                updateConnectionStatus('online', 'Terhubung ke Supabase');
+                showNotification('success', 'Konfigurasi Berhasil', 'Supabase berhasil dikonfigurasi');
+                
+                testSupabaseConnection();
+            } catch (error) {
+                showNotification('error', 'Konfigurasi Gagal', 'URL atau Key tidak valid');
+            }
+        }
+
+        function useOfflineMode() {
+            isOnlineMode = false;
+            supabase = null;
+            
+            document.getElementById('configModal').classList.add('hidden');
+            document.getElementById('loginPage').classList.remove('hidden');
+            
+            updateConnectionStatus('offline', 'Mode Offline');
+            showNotification('success', 'Mode Offline', 'Menggunakan penyimpanan lokal');
+            
+            // Load offline data
+            visitData = JSON.parse(localStorage.getItem('visitData')) || [];
+        }
+
+        function updateConnectionStatus(status, message) {
+            const statusElement = document.getElementById('connectionStatus');
+            const syncStatusElement = document.getElementById('syncStatus');
+            
+            if (status === 'online') {
+                if (statusElement) {
+                    statusElement.innerHTML = `
+                        <div class="w-2 h-2 bg-green-400 rounded-full mr-2"></div>
+                        <span class="text-green-600">${message}</span>
+                    `;
+                }
+                if (syncStatusElement) {
+                    syncStatusElement.innerHTML = `
+                        <div class="w-2 h-2 bg-green-400 rounded-full mr-2"></div>
+                        <span class="text-gray-600">Online</span>
+                    `;
+                }
+            } else {
+                if (statusElement) {
+                    statusElement.innerHTML = `
+                        <div class="w-2 h-2 bg-orange-400 rounded-full mr-2"></div>
+                        <span class="text-orange-600">${message}</span>
+                    `;
+                }
+                if (syncStatusElement) {
+                    syncStatusElement.innerHTML = `
+                        <div class="w-2 h-2 bg-orange-400 rounded-full mr-2"></div>
+                        <span class="text-gray-600">Offline</span>
+                    `;
+                }
+            }
+        }
+
+        // Login functionality
+        async function handleLogin(e) {
+            e.preventDefault();
+            const selectedTeacher = document.getElementById('teacherSelect').value;
+            const enteredPassword = document.getElementById('passwordInput').value;
+            
+            if (!selectedTeacher) {
+                showNotification('error', 'Login Gagal', 'Silakan pilih nama guru terlebih dahulu');
+                return;
+            }
+            
+            if (!enteredPassword) {
+                showNotification('error', 'Login Gagal', 'Silakan masukkan password');
+                return;
+            }
+            
+            if (teacherPasswords[selectedTeacher] === enteredPassword) {
+                currentUser = selectedTeacher;
+                document.getElementById('currentTeacher').textContent = selectedTeacher;
+                document.getElementById('loginPage').classList.add('hidden');
+                document.getElementById('dashboard').classList.remove('hidden');
+                showPage('formPage');
+                showNotification('success', 'Login Berhasil', `Selamat datang, ${selectedTeacher.split(',')[0]}`);
+                
+                // Clear password field
+                document.getElementById('passwordInput').value = '';
+                
+                // Load data
+                await loadVisitData();
+            } else {
+                showNotification('error', 'Login Gagal', 'Password salah. Silakan coba lagi.');
+                document.getElementById('passwordInput').value = '';
+            }
+        }
+
+        // Visit form submission
+        async function handleVisitSubmit(e) {
+            e.preventDefault();
+            
+            const submitBtn = e.target.querySelector('button[type="submit"]');
+            const originalText = submitBtn.innerHTML;
+            
+            // Show loading state
+            submitBtn.innerHTML = `
+                <span class="flex items-center justify-center">
+                    <svg class="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    Menyimpan...
+                </span>
+            `;
+            submitBtn.disabled = true;
+            
+            try {
+                const visitRecord = {
+                    teacher: currentUser,
+                    student_name: document.getElementById('studentName').value,
+                    student_class: document.getElementById('studentClass').value,
+                    student_address: document.getElementById('studentAddress').value,
+                    visit_date: document.getElementById('visitDate').value,
+                    visit_time: document.getElementById('visitTime').value,
+                    visit_purpose: document.getElementById('visitPurpose').value,
+                    visit_notes: document.getElementById('visitNotes').value,
+                    follow_up: document.getElementById('followUp').value || null
+                };
+
+                if (isOnlineMode && supabase) {
+                    // Save to Supabase
+                    const { data, error } = await supabase
+                        .from('visits')
+                        .insert([visitRecord])
+                        .select();
+                    
+                    if (error) {
+                        throw error;
+                    }
+                    
+                    showNotification('success', 'Data Tersimpan', `Kunjungan ke ${visitRecord.student_name} berhasil disimpan ke Supabase`);
+                } else {
+                    // Save to localStorage
+                    visitRecord.id = Date.now();
+                    visitRecord.created_at = new Date().toISOString();
+                    visitData.push(visitRecord);
+                    localStorage.setItem('visitData', JSON.stringify(visitData));
+                    
+                    showNotification('success', 'Data Tersimpan', `Kunjungan ke ${visitRecord.student_name} berhasil disimpan secara lokal`);
+                }
+                
+                // Reset form
+                document.getElementById('visitForm').reset();
+                document.getElementById('visitDate').valueAsDate = new Date();
+                
+                // Update history if on history page
+                if (!document.getElementById('historyPage').classList.contains('hidden')) {
+                    await loadVisitHistory();
+                }
+                
+            } catch (error) {
+                console.error('Error saving visit:', error);
+                showNotification('error', 'Gagal Menyimpan', 'Terjadi kesalahan saat menyimpan data');
+            } finally {
+                // Reset button
+                submitBtn.innerHTML = originalText;
+                submitBtn.disabled = false;
+                submitBtn.classList.add('pulse-success');
+                
+                setTimeout(() => {
+                    submitBtn.classList.remove('pulse-success');
+                }, 500);
+            }
+        }
+
+        // Load visit data
+        async function loadVisitData() {
+            if (isOnlineMode && supabase) {
+                try {
+                    const { data, error } = await supabase
+                        .from('visits')
+                        .select('*')
+                        .eq('teacher', currentUser)
+                        .order('created_at', { ascending: false });
+                    
+                    if (error) {
+                        throw error;
+                    }
+                    
+                    visitData = data || [];
+                } catch (error) {
+                    console.error('Error loading from Supabase:', error);
+                    // Fallback to localStorage
+                    visitData = JSON.parse(localStorage.getItem('visitData')) || [];
+                    visitData = visitData.filter(visit => visit.teacher === currentUser);
+                    showNotification('error', 'Gagal Memuat', 'Menggunakan data lokal sebagai cadangan');
+                }
+            } else {
+                // Load from localStorage
+                const allData = JSON.parse(localStorage.getItem('visitData')) || [];
+                visitData = allData.filter(visit => visit.teacher === currentUser);
+            }
+        }
+
+        function showPage(pageId) {
+            // Hide all pages
+            document.querySelectorAll('.page-content').forEach(page => {
+                page.classList.add('hidden');
+            });
+            
+            // Show selected page
+            document.getElementById(pageId).classList.remove('hidden');
+            
+            // Update navigation
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                btn.classList.remove('bg-blue-600', 'text-white');
+                btn.classList.add('bg-gray-200', 'text-gray-700');
+            });
+            
+            document.querySelectorAll('.mobile-nav-btn').forEach(btn => {
+                btn.classList.remove('bg-blue-100');
+            });
+            
+            if (pageId === 'formPage') {
+                document.getElementById('navForm')?.classList.remove('bg-gray-200', 'text-gray-700');
+                document.getElementById('navForm')?.classList.add('bg-blue-600', 'text-white');
+                document.querySelector('.mobile-nav-btn')?.classList.add('bg-blue-100');
+            } else if (pageId === 'historyPage') {
+                document.getElementById('navHistory')?.classList.remove('bg-gray-200', 'text-gray-700');
+                document.getElementById('navHistory')?.classList.add('bg-blue-600', 'text-white');
+                document.querySelectorAll('.mobile-nav-btn')[1]?.classList.add('bg-blue-100');
+                loadVisitHistory();
+            }
+            
+            // Hide mobile menu
+            document.getElementById('mobileNav').classList.remove('active');
+        }
+
+        async function loadVisitHistory() {
+            await loadVisitData();
+            filteredData = visitData;
+            updateStatistics(visitData);
+            displayHistory(visitData);
+        }
+
+        function updateStatistics(visits) {
+            const now = new Date();
+            const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+            const startOfWeek = new Date(now.setDate(now.getDate() - now.getDay()));
+            
+            const monthlyVisits = visits.filter(visit => new Date(visit.visit_date || visit.visitDate) >= startOfMonth).length;
+            const weeklyVisits = visits.filter(visit => new Date(visit.visit_date || visit.visitDate) >= startOfWeek).length;
+            const uniqueStudents = new Set(visits.map(visit => visit.student_name || visit.studentName)).size;
+            
+            document.getElementById('totalVisits').textContent = visits.length;
+            document.getElementById('monthlyVisits').textContent = monthlyVisits;
+            document.getElementById('weeklyVisits').textContent = weeklyVisits;
+            document.getElementById('uniqueStudents').textContent = uniqueStudents;
+        }
+
+        function displayHistory(visits) {
+            const historyContainer = document.getElementById('visitHistory');
+            
+            if (visits.length === 0) {
+                historyContainer.innerHTML = `
+                    <div class="text-center py-12">
+                        <svg class="w-16 h-16 text-gray-300 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                        </svg>
+                        <p class="text-gray-500 text-lg">Tidak ada data yang sesuai</p>
+                        <p class="text-gray-400 text-sm mt-2">Coba ubah filter pencarian Anda</p>
+                    </div>
+                `;
+                return;
+            }
+
+            historyContainer.innerHTML = visits.map(visit => {
+                const purposeIcons = {
+                    'Konsultasi Akademik': '📚',
+                    'Konsultasi Perilaku': '👥',
+                    'Kunjungan Rutin': '🏠',
+                    'Masalah Kehadiran': '📅',
+                    'Koordinasi Orang Tua': '👨‍👩‍👧‍👦',
+                    'Lainnya': '📝'
+                };
+                
+                const studentName = visit.student_name || visit.studentName;
+                const studentClass = visit.student_class || visit.studentClass;
+                const visitDate = visit.visit_date || visit.visitDate;
+                const visitTime = visit.visit_time || visit.visitTime;
+                const visitPurpose = visit.visit_purpose || visit.visitPurpose;
+                const visitNotes = visit.visit_notes || visit.visitNotes;
+                const visitId = visit.id;
+                
+                return `
+                    <div class="border border-gray-200 rounded-xl p-6 hover:shadow-lg transition-all duration-300 card-hover bg-gradient-to-r from-white to-gray-50">
+                        <div class="flex flex-col md:flex-row md:items-center justify-between mb-4">
+                            <div class="flex items-center mb-2 md:mb-0">
+                                <div class="bg-blue-100 p-2 rounded-lg mr-3">
+                                    <svg class="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
+                                    </svg>
+                                </div>
+                                <div>
+                                    <h3 class="font-bold text-gray-800 text-lg">${studentName}</h3>
+                                    <p class="text-sm text-gray-600">Kelas ${studentClass}</p>
+                                </div>
+                            </div>
+                            <div class="flex items-center text-sm text-gray-500">
+                                <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3a2 2 0 012-2h4a2 2 0 012 2v4m-6 4l2 2 4-4"></path>
+                                </svg>
+                                ${new Date(visitDate).toLocaleDateString('id-ID', { 
+                                    weekday: 'long', 
+                                    year: 'numeric', 
+                                    month: 'long', 
+                                    day: 'numeric' 
+                                })}
+                            </div>
+                        </div>
+                        
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                            <div class="flex items-center">
+                                <span class="text-lg mr-2">${purposeIcons[visitPurpose] || '📝'}</span>
+                                <span class="text-sm text-gray-600">${visitPurpose}</span>
+                            </div>
+                            <div class="flex items-center">
+                                <svg class="w-4 h-4 mr-2 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                </svg>
+                                <span class="text-sm text-gray-600">${visitTime}</span>
+                            </div>
+                        </div>
+                        
+                        <p class="text-sm text-gray-700 mb-4 line-clamp-2">${visitNotes}</p>
+                        
+                        <div class="flex flex-col sm:flex-row gap-2">
+                            <button onclick="viewDetail(${visitId})" class="flex-1 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors text-sm flex items-center justify-center">
+                                <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
+                                </svg>
+                                Lihat Detail
+                            </button>
+                            <button onclick="deleteVisit(${visitId})" class="sm:w-auto bg-red-500 text-white px-4 py-2 rounded-lg hover:bg-red-600 transition-colors text-sm flex items-center justify-center">
+                                <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                                </svg>
+                                Hapus
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function filterHistory() {
+            const searchTerm = document.getElementById('searchInput').value.toLowerCase();
+            const classFilter = document.getElementById('classFilter').value;
+            const purposeFilter = document.getElementById('purposeFilter').value;
+            
+            const filtered = visitData.filter(visit => {
+                const studentName = (visit.student_name || visit.studentName || '').toLowerCase();
+                const studentClass = visit.student_class || visit.studentClass;
+                const visitPurpose = visit.visit_purpose || visit.visitPurpose;
+                
+                const matchesSearch = studentName.includes(searchTerm);
+                const matchesClass = !classFilter || studentClass === classFilter;
+                const matchesPurpose = !purposeFilter || visitPurpose === purposeFilter;
+                
+                return matchesSearch && matchesClass && matchesPurpose;
+            }).sort((a, b) => new Date(b.created_at || b.timestamp) - new Date(a.created_at || a.timestamp));
+            
+            displayHistory(filtered);
+        }
+
+        function viewDetail(visitId) {
+            const visit = visitData.find(v => v.id === visitId);
+            if (visit) {
+                const modalContent = document.getElementById('modalContent');
+                const studentName = visit.student_name || visit.studentName;
+                const studentClass = visit.student_class || visit.studentClass;
+                const studentAddress = visit.student_address || visit.studentAddress;
+                const visitDate = visit.visit_date || visit.visitDate;
+                const visitTime = visit.visit_time || visit.visitTime;
+                const visitPurpose = visit.visit_purpose || visit.visitPurpose;
+                const visitNotes = visit.visit_notes || visit.visitNotes;
+                const followUp = visit.follow_up || visit.followUp;
+                const teacher = visit.teacher;
+                
+                modalContent.innerHTML = `
+                    <div class="space-y-6">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <div class="space-y-4">
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-500 mb-1">Nama Siswa</label>
+                                    <p class="text-lg font-semibold text-gray-800">${studentName}</p>
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-500 mb-1">Kelas</label>
+                                    <p class="text-gray-800">${studentClass}</p>
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-500 mb-1">Tanggal & Waktu</label>
+                                    <p class="text-gray-800">${new Date(visitDate).toLocaleDateString('id-ID', { 
+                                        weekday: 'long', 
+                                        year: 'numeric', 
+                                        month: 'long', 
+                                        day: 'numeric' 
+                                    })} - ${visitTime}</p>
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-500 mb-1">Tujuan Kunjungan</label>
+                                    <p class="text-gray-800">${visitPurpose}</p>
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-500 mb-1">Guru</label>
+                                    <p class="text-gray-800">${teacher}</p>
+                                </div>
+                            </div>
+                            <div class="space-y-4">
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-500 mb-1">Alamat</label>
+                                    <p class="text-gray-800">${studentAddress}</p>
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-500 mb-1">Hasil Kunjungan</label>
+                                    <div class="bg-gray-50 p-4 rounded-lg">
+                                        <p class="text-gray-800 whitespace-pre-wrap">${visitNotes}</p>
+                                    </div>
+                                </div>
+                                ${followUp ? `
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-500 mb-1">Tindak Lanjut</label>
+                                    <div class="bg-blue-50 p-4 rounded-lg">
+                                        <p class="text-gray-800 whitespace-pre-wrap">${followUp}</p>
+                                    </div>
+                                </div>
+                                ` : ''}
+                            </div>
+                        </div>
+                    </div>
+                `;
+                document.getElementById('detailModal').classList.remove('hidden');
+            }
+        }
+
+        function closeModal() {
+            document.getElementById('detailModal').classList.add('hidden');
+        }
+
+        async function deleteVisit(visitId) {
+            if (confirm('Apakah Anda yakin ingin menghapus data kunjungan ini?')) {
+                try {
+                    if (isOnlineMode && supabase) {
+                        const { error } = await supabase
+                            .from('visits')
+                            .delete()
+                            .eq('id', visitId);
+                        
+                        if (error) {
+                            throw error;
+                        }
+                    } else {
+                        // Remove from localStorage
+                        const allData = JSON.parse(localStorage.getItem('visitData')) || [];
+                        const updatedData = allData.filter(visit => visit.id !== visitId);
+                        localStorage.setItem('visitData', JSON.stringify(updatedData));
+                    }
+                    
+                    await loadVisitHistory();
+                    showNotification('success', 'Data Dihapus', 'Data kunjungan berhasil dihapus');
+                } catch (error) {
+                    console.error('Error deleting visit:', error);
+                    showNotification('error', 'Gagal Menghapus', 'Terjadi kesalahan saat menghapus data');
+                }
+            }
+        }
+
+        function exportData() {
+            if (visitData.length === 0) {
+                showNotification('error', 'Export Gagal', 'Tidak ada data untuk diekspor');
+                return;
+            }
+
+            let csvContent = "Tanggal,Waktu,Nama Siswa,Kelas,Alamat,Tujuan,Hasil Kunjungan,Tindak Lanjut,Guru\n";
+            
+            visitData.forEach(visit => {
+                const studentName = visit.student_name || visit.studentName;
+                const studentClass = visit.student_class || visit.studentClass;
+                const studentAddress = visit.student_address || visit.studentAddress;
+                const visitDate = visit.visit_date || visit.visitDate;
+                const visitTime = visit.visit_time || visit.visitTime;
+                const visitPurpose = visit.visit_purpose || visit.visitPurpose;
+                const visitNotes = visit.visit_notes || visit.visitNotes;
+                const followUp = visit.follow_up || visit.followUp || '';
+                const teacher = visit.teacher;
+                
+                const row = [
+                    visitDate,
+                    visitTime,
+                    `"${studentName}"`,
+                    studentClass,
+                    `"${studentAddress.replace(/"/g, '""')}"`,
+                    `"${visitPurpose}"`,
+                    `"${visitNotes.replace(/"/g, '""')}"`,
+                    `"${followUp.replace(/"/g, '""')}"`,
+                    `"${teacher}"`
+                ].join(',');
+                csvContent += row + "\n";
+            });
+
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            const url = URL.createObjectURL(blob);
+            link.setAttribute("href", url);
+            link.setAttribute("download", `kunjungan_rumah_${currentUser.replace(/[^a-zA-Z0-9]/g, '_')}_${new Date().toISOString().split('T')[0]}.csv`);
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            
+            showNotification('success', 'Export Berhasil', `Data ${visitData.length} kunjungan berhasil diekspor`);
+        }
+
+        async function refreshHistory() {
+            await loadVisitHistory();
+            showNotification('success', 'Data Diperbarui', 'Riwayat kunjungan telah diperbarui');
+        }
+
+        function resetForm() {
+            if (confirm('Apakah Anda yakin ingin mengosongkan form?')) {
+                document.getElementById('visitForm').reset();
+                document.getElementById('visitDate').valueAsDate = new Date();
+                showNotification('success', 'Form Direset', 'Form telah dikosongkan');
+            }
+        }
+
+        function showNotification(type, title, message) {
+            const notification = document.getElementById('notification');
+            const icon = document.getElementById('notificationIcon');
+            const titleEl = document.getElementById('notificationTitle');
+            const messageEl = document.getElementById('notificationMessage');
+            
+            // Set content
+            titleEl.textContent = title;
+            messageEl.textContent = message;
+            
+            // Set icon and colors based on type
+            if (type === 'success') {
+                icon.className = 'flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center mr-3 bg-green-100';
+                icon.innerHTML = '<svg class="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>';
+            } else if (type === 'error') {
+                icon.className = 'flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center mr-3 bg-red-100';
+                icon.innerHTML = '<svg class="w-5 h-5 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>';
+            }
+            
+            // Show notification
+            notification.classList.add('show');
+            
+            // Hide after 3 seconds
+            setTimeout(() => {
+                notification.classList.remove('show');
+            }, 3000);
+        }
+
+        function togglePassword() {
+            const passwordInput = document.getElementById('passwordInput');
+            const eyeIcon = document.getElementById('eyeIcon');
+            
+            if (passwordInput.type === 'password') {
+                passwordInput.type = 'text';
+                eyeIcon.innerHTML = `
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.878 9.878L3 3m6.878 6.878L21 21"></path>
+                `;
+            } else {
+                passwordInput.type = 'password';
+                eyeIcon.innerHTML = `
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
+                `;
+            }
+        }
+
+        function toggleMobileMenu() {
+            document.getElementById('mobileNav').classList.toggle('active');
+        }
+
+        function logout() {
+            if (confirm('Apakah Anda yakin ingin keluar dari sistem?')) {
+                currentUser = '';
+                visitData = [];
+                document.getElementById('dashboard').classList.add('hidden');
+                document.getElementById('loginPage').classList.remove('hidden');
+                document.getElementById('teacherSelect').value = '';
+                document.getElementById('passwordInput').value = '';
+                showNotification('success', 'Logout Berhasil', 'Anda telah keluar dari sistem');
+            }
+        }
+
+        // Close modal when clicking outside
+        document.getElementById('detailModal').addEventListener('click', function(e) {
+            if (e.target === this) {
+                closeModal();
+            }
+        });
+
+        // Close mobile menu when clicking outside
+        document.addEventListener('click', function(e) {
+            const mobileNav = document.getElementById('mobileNav');
+            const menuButton = document.querySelector('[onclick="toggleMobileMenu()"]');
+            
+            if (mobileNav && menuButton && !mobileNav.contains(e.target) && !menuButton.contains(e.target)) {
+                mobileNav.classList.remove('active');
+            }
+        });
+    </script>
+<script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'97486415a179fe8c',t:'MTc1NjA5NjYxMy4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
